@@ -273,19 +273,6 @@
         <input type="range" id="ambVol" min="0" max="100" value="80">
         <output id="ambVolOut">80%</output>
       </div>
-      <div class="row">
-        <label for="masterVol">Master</label>
-        <input type="range" id="masterVol" min="0" max="100" value="80">
-        <output id="masterVolOut">80%</output>
-      </div>
-      <div class="row">
-        <label for="sleep">Sleep timer</label>
-        <select id="sleep">
-          <option value="0">Off</option><option value="10">10 minutes</option><option value="20">20 minutes</option>
-          <option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option>
-        </select>
-        <span></span>
-      </div>
     </section>
 
     <section class="panel" aria-labelledby="soundsH">
@@ -296,7 +283,6 @@
         <input type="range" id="often" min="0" max="4" step="1" value="2">
         <output id="oftenOut">Sometimes</output>
       </div>
-      <p class="hint">Enabled sounds drift in at random moments while the music plays. Use ▶ to hear one now.</p>
     </section>
   </div>
 
@@ -425,7 +411,7 @@
 
   /* ================= Settings (per-viewer convenience) ================= */
   const STORE_KEY = "stillwater.settings.v2";
-  const defaults = { theme: "beach", musicVol: 70, ambVol: 80, masterVol: 80, often: 2, sleep: 0, sounds: {} };
+  const defaults = { theme: "beach", musicVol: 70, ambVol: 80, often: 2, sounds: {} };
   for (const [id, t] of Object.entries(THEMES)) {
     defaults.sounds[id] = Object.fromEntries(t.sounds.map((s) => [s, t.defaults.includes(s)]));
   }
@@ -540,7 +526,7 @@
     if (!ctx) return;
     const t = ctx.currentTime, tc = immediate ? 0.001 : 0.08;
     const curve = (v) => Math.pow(v / 100, 1.6);
-    master.gain.setTargetAtTime(curve(settings.masterVol), t, tc);
+    master.gain.setTargetAtTime(1, t, tc);
     musicBus.gain.setTargetAtTime(curve(settings.musicVol), t, tc);
     ambBus.gain.setTargetAtTime(curve(settings.ambVol) * 1.2, t, tc);
   }
@@ -586,12 +572,11 @@
     music.connect(musicBus); amb.connect(ambBus);
     for (const g of [music, amb]) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 3); }
 
-    session = { theme: settings.theme, music, amb, step: 0, nextTime: t + 0.15, timers: {}, startedAt: performance.now(), sleepAt: 0 };
+    session = { theme: settings.theme, music, amb, step: 0, nextTime: t + 0.15, timers: {}, startedAt: performance.now() };
     session.drone = startDrone(music);
     session.tick = setInterval(scheduler, 200);
     scheduler();
     for (const id of theme().sounds) if (soundOn(id)) scheduleAmbient(id, true);
-    setSleepTimer();
   }
 
   function stopSession(fade = 2.5) {
@@ -1352,14 +1337,7 @@
   }
   bindRange("musicVol", (v) => v + "%", () => applyVolumes());
   bindRange("ambVol", (v) => v + "%", () => applyVolumes());
-  bindRange("masterVol", (v) => v + "%", () => applyVolumes());
   bindRange("often", (v) => OFTEN[v].label);
-
-  $("sleep").value = settings.sleep;
-  $("sleep").addEventListener("change", (e) => { settings.sleep = +e.target.value; save(); setSleepTimer(); });
-  function setSleepTimer() {
-    if (session) session.sleepAt = settings.sleep ? performance.now() + settings.sleep * 60000 : 0;
-  }
 
   const playBtn = $("playBtn");
   function setPlayingUI(on) {
@@ -1394,11 +1372,6 @@
       const phase = ((now - session.startedAt) % 10000) / 10000;
       $("breath").textContent = phase < 0.5 ? "breathe in" : "breathe out";
       let clock = fmtTime(now - session.startedAt);
-      if (session.sleepAt) {
-        const left = session.sleepAt - now;
-        clock += "  ·  sleep in " + fmtTime(left);
-        if (left <= 0) { stopSession(20); setPlayingUI(false); }
-      }
       $("clock").textContent = clock;
     } else {
       $("breath").innerHTML = "&nbsp;";
